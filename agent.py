@@ -1,6 +1,7 @@
 """NYC 311 agent: answers plain-English questions by calling the tools in tools.py."""
 import json
 from datetime import date
+from pathlib import Path
 
 import anthropic
 
@@ -8,6 +9,7 @@ from tools import counts_by, daily_counts, get_weather, percent_change  # 1. IMP
 
 MODEL = "claude-haiku-5-5"
 MAX_STEPS = 8
+RULES_FILE = Path(__file__).with_name("rules.md")  # how the agent should behave
 
 client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY from your Terminal
 
@@ -100,6 +102,11 @@ FUNCTIONS = {
 }
 
 
+def load_rules():
+    """Read rules.md and fill in today's date. Runs for each question."""
+    return RULES_FILE.read_text(encoding="utf-8").replace("{today}", str(date.today()))
+
+
 def run_tool(name, inputs):
     """Run one tool. Returns (text for the model, whether it failed)."""
     try:
@@ -113,19 +120,14 @@ def ask(question, messages, on_step=print):
 
     `on_step` is called with a short note for each tool call. It defaults to print.
     """
+    rules = load_rules()
     messages.append({"role": "user", "content": question})
 
     for step in range(1, MAX_STEPS + 1):
         response = client.messages.create(
             model=MODEL,
             max_tokens=2048,
-            system=(
-                f"You answer questions about NYC 311 data. Today is {date.today()}. "
-                "Use only numbers returned by your tools, and state the dates covered. "
-                "If your tools can't answer the question, say so. "
-                "Describe patterns without claiming that one thing caused another. "
-                "Politely decline requests unrelated to NYC 311 data."
-            ),
+            system=rules,
             tools=TOOLS,
             messages=messages,
         )
